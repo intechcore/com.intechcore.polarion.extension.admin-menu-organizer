@@ -7,7 +7,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** The two ordering modes of the administration menu. Both are off by default, which changes nothing. */
+/**
+ * The ordering mode of the administration menu. It is off by default, which changes nothing. A stored
+ * {@code ENTRIES IN DECLARATION ORDER} entry from an earlier version is ignored.
+ */
 @EqualsAndHashCode(callSuper = true)
 @Getter
 @Setter
@@ -15,25 +18,21 @@ import lombok.Setter;
 public class MenuOrderSettingsModel extends SettingsModel {
 
     private static final String FOLDERS_ALPHABETICALLY = "FOLDERS ALPHABETICALLY";
-    private static final String ENTRIES_IN_DECLARATION_ORDER = "ENTRIES IN DECLARATION ORDER";
 
     private boolean foldersAlphabetically;
-    private boolean entriesInDeclarationOrder;
 
-    /** The stored flags as the menu package takes them. Not a bean getter, so it is not serialized. */
+    /** The stored flag as the menu package takes it. Not a bean getter, so it is not serialized. */
     public MenuOrderModes modes() {
-        return new MenuOrderModes(foldersAlphabetically, entriesInDeclarationOrder);
+        return new MenuOrderModes(foldersAlphabetically);
     }
 
     @Override
     protected String serializeModelData() {
-        return serializeEntry(FOLDERS_ALPHABETICALLY, String.valueOf(foldersAlphabetically))
-                + serializeEntry(ENTRIES_IN_DECLARATION_ORDER, String.valueOf(entriesInDeclarationOrder));
+        return serializeEntry(FOLDERS_ALPHABETICALLY, String.valueOf(foldersAlphabetically));
     }
 
     @Override
     protected void deserializeModelData(String serializedString) {
         foldersAlphabetically = Boolean.parseBoolean(deserializeEntry(FOLDERS_ALPHABETICALLY, serializedString));
-        entriesInDeclarationOrder = Boolean.parseBoolean(deserializeEntry(ENTRIES_IN_DECLARATION_ORDER, serializedString));
     }
 }

@@ -21,16 +21,13 @@ import java.util.stream.Collectors;
  * Orders the administration menu entries contributed through
  * {@code com.polarion.xray.webui.administrationPageExtenders}.
  * <p>
- * Up to Polarion 2512 {@code AdministrationPageExtenderProvider} received the HiveMind configuration
- * as a {@code List}, so the menu followed the order of {@code hivemodule.xml}. Polarion 2606 routes the
- * same configuration through {@code Set.copyOf} in
- * {@code AbstractHiveMindPlatform.lookupSetConfigurationPoint} and injects it as a {@code Set}. That is
- * a JDK immutable set whose iteration order follows element hash codes salted once per JVM start, and
- * {@code AdministrationPageExtender} does not override {@code hashCode}. Every menu entry of every
- * extension therefore lands in a different place after each restart.
+ * Polarion 2612 injects that configuration into {@code AdministrationPageExtenderProvider} as a
+ * {@code Set} that keeps the order of {@code hivemodule.xml}:
+ * {@code AbstractHiveMindPlatform.lookupSetConfigurationPoint} copies it into a {@code LinkedHashSet}. Polarion's own order is therefore the declared order, and the
+ * only mode this extension adds is folders in alphabetical order.
  * <p>
- * The HiveMind registry still holds the configuration in declaration order. This class reads it, lets
- * {@link MenuOrderPlanner} compute the order, and hands the result back through
+ * This class reads the configuration from the HiveMind registry, lets {@link MenuOrderPlanner} compute
+ * the order, and hands the result back through
  * {@link AdministrationPageExtenderProvider#setAdministrationPageExtenders(Set)}, the setter Polarion
  * injects through. The setter copies its argument into a list of its own, so a {@link LinkedHashSet} in
  * the planned order becomes the menu order. Nothing is added and nothing is removed:
@@ -66,7 +63,7 @@ public final class MenuOrderRestorer {
     }
 
     /**
-     * Applies the order at server start. With both modes off it changes nothing, because Polarion's own
+     * Applies the order at server start. With the mode off it changes nothing, because Polarion's own
      * order is then what the modes ask for.
      * <p>
      * Requires Polarion's platform to be initialized. A webapp context listener satisfies that:
@@ -77,8 +74,8 @@ public final class MenuOrderRestorer {
     }
 
     /**
-     * Applies the order after the modes change, including back to Polarion's own order when both are
-     * off. The caller answers a request, so it is told what happened instead of only the log.
+     * Applies the order after the modes change, including back to Polarion's own order when the mode
+     * is off. The caller answers a request, so it is told what happened instead of only the log.
      *
      * @return whether the menu now holds the order the modes ask for
      */
@@ -138,8 +135,8 @@ public final class MenuOrderRestorer {
         Set<AdministrationPageExtender> orderedEntries = new LinkedHashSet<>(plannedOrder);
         provider.setAdministrationPageExtenders(orderedEntries);
 
-        logger.info("Ordered %d administration menu entries (folders alphabetically: %s, entries in declaration order: %s)"
-                .formatted(orderedEntries.size(), modes.foldersAlphabetically(), modes.entriesInDeclarationOrder()));
+        logger.info("Ordered %d administration menu entries (folders alphabetically: %s)"
+                .formatted(orderedEntries.size(), modes.foldersAlphabetically()));
         logger.debug(() -> "Administration menu order: %s".formatted(describe(plannedOrder)));
         return true;
     }
@@ -166,8 +163,8 @@ public final class MenuOrderRestorer {
     }
 
     /**
-     * Reads the configuration straight from the HiveMind registry, the only place that still holds the
-     * entries in declaration order. A configuration holding anything but extenders is not used. The
+     * Reads the configuration straight from the HiveMind registry, which holds the entries in declaration
+     * order. A configuration holding anything but extenders is not used. The
      * result is a copy, so the registry's own list is never handed to a caller.
      */
     static @Nullable List<AdministrationPageExtender> readDeclaredOrder(@NotNull IPlatform platform) {

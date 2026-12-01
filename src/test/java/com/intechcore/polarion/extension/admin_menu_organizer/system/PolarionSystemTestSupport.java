@@ -116,7 +116,7 @@ final class PolarionSystemTestSupport {
      * Reads a setting. A call made without a session is answered with the login page and status 200,
      * not with a redirect and not with 401, so the status alone proves nothing: what comes back has
      * to be JSON, and it has to hold something. Read as "null", an answer like that would arrive at
-     * the caller as both modes being off, and the run would write that back as what it found.
+     * the caller as the mode being off, and the run would write that back as what it found.
      */
     @NotNull JsonNode json(@NotNull String path) {
         HttpResponse<String> response = get(path);

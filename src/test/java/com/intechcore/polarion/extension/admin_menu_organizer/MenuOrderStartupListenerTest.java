@@ -36,7 +36,7 @@ class MenuOrderStartupListenerTest {
     @Test
     void survivesAFailingMenuOrderApply() {
         try (MockedStatic<MenuOrderRestorer> restorer = mockStatic(MenuOrderRestorer.class)) {
-            restorer.when(() -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(false, false)))
+            restorer.when(() -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(false)))
                     .thenThrow(new NoClassDefFoundError("com/polarion/alm/administration/web/server/AdministrationPageExtenderProvider"));
 
             Executable start = () -> listener.contextInitialized(event);
@@ -49,7 +49,6 @@ class MenuOrderStartupListenerTest {
     void appliesTheStoredModes() {
         MenuOrderSettingsModel stored = new MenuOrderSettingsModel();
         stored.setFoldersAlphabetically(true);
-        stored.setEntriesInDeclarationOrder(true);
 
         try (MockedConstruction<MenuOrderSettings> settings = mockConstruction(MenuOrderSettings.class,
                 (mock, context) -> when(mock.readAsSystemUser()).thenReturn(stored));
@@ -57,20 +56,20 @@ class MenuOrderStartupListenerTest {
             Executable start = () -> listener.contextInitialized(event);
 
             assertDoesNotThrow(start);
-            restorer.verify(() -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(true, true)));
+            restorer.verify(() -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(true)));
         }
     }
 
-    /** At server start the repository may not answer yet; the menu must still be checked, with both modes off. */
+    /** At server start the repository may not answer yet; the menu must still be checked, with the mode off. */
     @Test
-    void treatsUnreadableSettingsAsBothModesOff() {
+    void treatsUnreadableSettingsAsTheModeOff() {
         try (MockedConstruction<MenuOrderSettings> settings = mockConstruction(MenuOrderSettings.class,
                 (mock, context) -> when(mock.readAsSystemUser()).thenThrow(new IllegalStateException("repository is not ready")));
              MockedStatic<MenuOrderRestorer> restorer = mockStatic(MenuOrderRestorer.class)) {
             Executable start = () -> listener.contextInitialized(event);
 
             assertDoesNotThrow(start);
-            restorer.verify(() -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(false, false)));
+            restorer.verify(() -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(false)));
         }
     }
 }

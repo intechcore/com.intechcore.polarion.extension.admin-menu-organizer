@@ -40,20 +40,17 @@ class MenuOrderSettingsTest {
         MenuOrderSettingsModel defaults = new MenuOrderSettings(mock(SettingsService.class)).defaultValues();
 
         assertFalse(defaults.isFoldersAlphabetically());
-        assertFalse(defaults.isEntriesInDeclarationOrder());
     }
 
     @Test
-    void storesBothModes() {
+    void storesTheMode() {
         MenuOrderSettingsModel stored = new MenuOrderSettingsModel();
         stored.setFoldersAlphabetically(true);
-        stored.setEntriesInDeclarationOrder(false);
 
         MenuOrderSettingsModel restored = new MenuOrderSettingsModel();
         restored.deserialize(stored.serialize());
 
         assertTrue(restored.isFoldersAlphabetically());
-        assertFalse(restored.isEntriesInDeclarationOrder());
     }
 
     /** The inherited equals compared only the name and the bundle timestamp, so different modes counted as equal. */
@@ -64,21 +61,30 @@ class MenuOrderSettingsTest {
         MenuOrderSettingsModel same = new MenuOrderSettingsModel();
         same.setFoldersAlphabetically(true);
         MenuOrderSettingsModel other = new MenuOrderSettingsModel();
-        other.setFoldersAlphabetically(true);
-        other.setEntriesInDeclarationOrder(true);
 
         assertEquals(first, same);
         assertEquals(first.hashCode(), same.hashCode());
         assertNotEquals(first, other);
     }
 
+    /** A setting stored by an earlier version may hold only the entry of the removed mode. */
     @Test
     void readsAMissingModeAsOff() {
         MenuOrderSettingsModel restored = new MenuOrderSettingsModel();
         restored.deserialize("-----BEGIN ENTRIES IN DECLARATION ORDER-----\ntrue\n-----END ENTRIES IN DECLARATION ORDER-----\n");
 
         assertFalse(restored.isFoldersAlphabetically());
-        assertTrue(restored.isEntriesInDeclarationOrder());
+        assertEquals(new MenuOrderModes(false), restored.modes());
+    }
+
+    @Test
+    void ignoresTheEntryOfTheRemovedMode() {
+        MenuOrderSettingsModel restored = new MenuOrderSettingsModel();
+        restored.deserialize("-----BEGIN FOLDERS ALPHABETICALLY-----\ntrue\n-----END FOLDERS ALPHABETICALLY-----\n"
+                + "-----BEGIN ENTRIES IN DECLARATION ORDER-----\ntrue\n-----END ENTRIES IN DECLARATION ORDER-----\n");
+
+        assertTrue(restored.isFoldersAlphabetically());
+        assertEquals(new MenuOrderModes(true), restored.modes());
     }
 
     @Test
@@ -122,14 +128,14 @@ class MenuOrderSettingsTest {
         MenuOrderSettings settings = new MenuOrderSettings(settingsService);
         MenuOrderSettingsModel modes = new MenuOrderSettingsModel();
         modes.setName(NamedSettings.DEFAULT_NAME);
-        modes.setEntriesInDeclarationOrder(true);
+        modes.setFoldersAlphabetically(true);
 
         try (MockedStatic<MenuOrderRestorer> restorer = mockStatic(MenuOrderRestorer.class)) {
             restorer.when(() -> MenuOrderRestorer.apply(any())).thenReturn(true);
             settings.save("", SettingId.fromId(NamedSettings.DEFAULT_NAME), modes);
 
             verify(settingsService).save(any(ILocation.class), anyString());
-            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(false, true)));
+            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(true)));
         }
     }
 
@@ -144,7 +150,7 @@ class MenuOrderSettingsTest {
             settings.delete("", SettingId.fromId(NamedSettings.DEFAULT_NAME));
 
             verify(settingsService).delete(any(ILocation.class));
-            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(false, false)));
+            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(false)));
         }
     }
 
@@ -163,7 +169,7 @@ class MenuOrderSettingsTest {
             settings.delete("", SettingId.fromId("0b6a1c4e-other"));
 
             verify(settingsService).delete(any(ILocation.class));
-            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(true, false)));
+            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(true)));
         }
     }
 
@@ -176,7 +182,7 @@ class MenuOrderSettingsTest {
             restorer.when(() -> MenuOrderRestorer.apply(any())).thenReturn(true);
             new MenuOrderSettings(mock(SettingsService.class)).afterSave(modes);
 
-            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(true, false)));
+            restorer.verify(() -> MenuOrderRestorer.apply(new MenuOrderModes(true)));
         }
     }
 
@@ -251,7 +257,6 @@ class MenuOrderSettingsTest {
             MenuOrderSettingsModel read = new MenuOrderSettings(settingsService).readAsSystemUser();
 
             assertTrue(read.isFoldersAlphabetically());
-            assertFalse(read.isEntriesInDeclarationOrder());
         }
     }
 }

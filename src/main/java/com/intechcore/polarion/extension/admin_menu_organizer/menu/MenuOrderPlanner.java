@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /** Computes the order of the administration menu entries from their declared order. It changes nothing itself. */
 final class MenuOrderPlanner {
@@ -21,37 +20,24 @@ final class MenuOrderPlanner {
     }
 
     /**
-     * The order Polarion builds at server start. {@code AbstractHiveMindPlatform.lookupSetConfigurationPoint}
-     * passes the declared entries through {@code Set.copyOf}, and the provider copies that set into a list.
-     * The iteration order of the set depends only on the identity hash codes of the entries and on a salt
-     * chosen once per JVM start, so repeating the copy in the same JVM gives the same order.
-     */
-    static @NotNull List<AdministrationPageExtender> polarionOrder(@NotNull List<AdministrationPageExtender> declaredOrder) {
-        return new ArrayList<>(Set.copyOf(declaredOrder));
-    }
-
-    /**
-     * Polarion's order with the requested modes applied. A folder moves as a whole: by its name when
-     * {@link MenuOrderModes#foldersAlphabetically()} is set, otherwise to where its first entry is in
-     * Polarion's order. An entry outside any folder is placed the same way, by its own name.
+     * Polarion's order with the requested modes applied. Polarion keeps the declared order, so that is the
+     * order without a mode. With {@link MenuOrderModes#foldersAlphabetically()} a folder moves as a whole,
+     * by its name, and keeps its entries in their declared order. An entry outside any folder is placed by
+     * its own name.
      */
     static @NotNull List<AdministrationPageExtender> plan(@NotNull List<AdministrationPageExtender> declaredOrder,
                                                           @NotNull MenuOrderModes modes) {
-        List<AdministrationPageExtender> polarionOrder = polarionOrder(declaredOrder);
         if (modes.polarionsOwnOrder()) {
-            return polarionOrder;
+            return new ArrayList<>(declaredOrder);
         }
 
-        Folders folders = new Folders(polarionOrder);
-        Comparator<AdministrationPageExtender> order;
-        if (modes.foldersAlphabetically()) {
-            order = Comparator.<AdministrationPageExtender, String>comparing(folders::label, labelCollator()).thenComparingInt(folders::firstIndex);
-        } else {
-            order = Comparator.comparingInt(folders::firstIndex);
-        }
-        Map<AdministrationPageExtender, Integer> entryIndexes = indexes(modes.entriesInDeclarationOrder() ? declaredOrder : polarionOrder);
+        Folders folders = new Folders(declaredOrder);
+        Comparator<AdministrationPageExtender> order = Comparator
+                .<AdministrationPageExtender, String>comparing(folders::label, labelCollator())
+                .thenComparingInt(folders::firstIndex);
+        Map<AdministrationPageExtender, Integer> entryIndexes = indexes(declaredOrder);
 
-        List<AdministrationPageExtender> planned = new ArrayList<>(polarionOrder);
+        List<AdministrationPageExtender> planned = new ArrayList<>(declaredOrder);
         planned.sort(order.thenComparingInt(entryIndexes::get));
         return planned;
     }

@@ -13,7 +13,7 @@ import {
 } from './polarion.mjs';
 
 const SECTION = 'Admin Menu Organizer';
-/** The order of META-INF/hivemodule.xml, which is what "pages in declaration order" means. */
+/** The order of META-INF/hivemodule.xml, which Polarion keeps for the pages of a section. */
 const DECLARED_PAGES = ['About', 'Disclaimer', 'REST API', 'Menu Order'];
 // MenuOrderPlanner sorts with a java.text.Collator on Locale.ROOT at SECONDARY strength: the case
 // is ignored and an accent is not. Intl.Collator with sensitivity 'accent' is the same rule.
@@ -22,9 +22,9 @@ const sortedCaseInsensitively = (names) => [...names].sort(collator.compare);
 
 test.describe.configure({ mode: 'serial' });
 
-// What the server held before the run. The modes are one global setting, which the Java suite writes
+// What the server held before the run. The mode is one global setting, which the Java suite writes
 // too: run one suite at a time against an instance, or one cleanup puts back what the other one was
-// using. A server that stored nothing is a state of its own: the modes stay undefined, and the
+// using. A server that stored nothing is a state of its own: the mode stays undefined, and the
 // cleanup removes the setting instead of writing one that was never there.
 let captured = false;
 let storedModes;
@@ -53,7 +53,7 @@ test.afterAll(async ({ browser }) => {
   const page = await browser.newPage(pageOptions());
   try {
     // The session is all this needs. Opening the administration could fail for the very reason the
-    // run was investigating, and the live server would keep the modes of a test.
+    // run was investigating, and the live server would keep the mode of a test.
     await signIn(page);
     if (storedModes) {
       await saveModes(page, storedModes);
@@ -68,7 +68,7 @@ test.afterAll(async ({ browser }) => {
 test('sorts the sections of the extensions and keeps the pages of one in declaration order', async ({ page }) => {
   await signIn(page);
   await openAdministration(page);
-  await applyModes(page, { foldersAlphabetically: true, entriesInDeclarationOrder: true });
+  await applyModes(page, { foldersAlphabetically: true });
 
   const { menu, pages } = await openSection(page, SECTION);
 
@@ -80,27 +80,27 @@ test('sorts the sections of the extensions and keeps the pages of one in declara
   expect(pages).toEqual(DECLARED_PAGES);
 });
 
-test('returns to the order Polarion builds when both modes are off', async ({ page }) => {
+test('returns to the order Polarion builds when the mode is off', async ({ page }) => {
   await signIn(page);
   await openAdministration(page);
 
-  // The order Polarion built at startup, which is what switching the modes off has to return to.
-  // It follows identity hash codes, so it is read rather than predicted, and it does not change
-  // while the server runs. Both halves of it are read: the sections, and the pages of this one.
-  // Reading the sections alone would let a page order that stays sorted pass as "off".
-  await applyModes(page, { foldersAlphabetically: false, entriesInDeclarationOrder: false });
+  // The order Polarion built at startup, which is what switching the mode off has to return to.
+  // Polarion keeps the declared order, but the order of the extensions depends on the instance, so
+  // the sections are read rather than predicted. The pages of this section are the declared ones.
+  await applyModes(page, { foldersAlphabetically: false });
   const built = await openSection(page, SECTION);
   const baseline = extensionSections(built.menu);
+  expect(built.pages).toEqual(DECLARED_PAGES);
 
-  await applyModes(page, { foldersAlphabetically: true, entriesInDeclarationOrder: true });
+  await applyModes(page, { foldersAlphabetically: true });
   const sorted = extensionSections((await openSection(page, SECTION)).menu);
   expect(sorted).toEqual(sortedCaseInsensitively(sorted));
 
-  await applyModes(page, { foldersAlphabetically: false, entriesInDeclarationOrder: false });
+  await applyModes(page, { foldersAlphabetically: false });
 
   const off = await openSection(page, SECTION);
   expect(extensionSections(off.menu)).toEqual(baseline);
-  expect(off.pages).toEqual(built.pages);
+  expect(off.pages).toEqual(DECLARED_PAGES);
 });
 
 test('the section looks the way it is published', async ({ page }) => {
@@ -110,7 +110,7 @@ test('the section looks the way it is published', async ({ page }) => {
 
   await signIn(page);
   await openAdministration(page);
-  await applyModes(page, { foldersAlphabetically: true, entriesInDeclarationOrder: true });
+  await applyModes(page, { foldersAlphabetically: true });
 
   // From the row of the section to the row of its last page: what the extension promises, and
   // nothing of the other extensions installed on the instance. The rows are taken by position, the

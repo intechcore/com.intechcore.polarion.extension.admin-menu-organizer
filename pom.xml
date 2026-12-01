@@ -14,7 +14,7 @@
     <packaging>jar</packaging>
 
     <name>Admin Menu Organizer for Polarion ALM</name>
-    <description>This Polarion extension keeps the entries of the Administration menu in a stable order</description>
+    <description>This Polarion extension sorts the sections of the Administration menu alphabetically</description>
     <url>https://github.com/intechcore/com.intechcore.polarion.extension.admin-menu-organizer</url>
 
     <licenses>

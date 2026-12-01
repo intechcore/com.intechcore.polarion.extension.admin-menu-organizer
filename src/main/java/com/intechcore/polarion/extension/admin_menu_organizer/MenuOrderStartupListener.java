@@ -30,7 +30,7 @@ public class MenuOrderStartupListener implements ServletContextListener {
         try {
             return new MenuOrderSettings().readAsSystemUser();
         } catch (Exception e) {
-            logger.warn("Could not read the administration menu order settings, both modes are treated as off", e);
+            logger.warn("Could not read the administration menu order settings, the mode is treated as off", e);
             return new MenuOrderSettingsModel();
         }
     }

@@ -257,21 +257,16 @@ export async function deleteTheSetting(page) {
 
 export async function readModes(page) {
   const response = await page.request.get(`${BASE_URL}${SETTINGS}`);
-  // Parsing an error body would answer "both modes off", and that answer would later be written
+  // Parsing an error body would answer "the mode off", and that answer would later be written
   // back to the live server as if it were what it held before the run.
   await rejectAPageInsteadOfTheSetting(response, 'Reading the modes');
   const content = await response.json();
   // An answer of the wrong shape, such as {} or a field that is not a boolean, would arrive here as
-  // "both modes off", and the run would remember that as what the server held.
-  for (const field of ['foldersAlphabetically', 'entriesInDeclarationOrder']) {
-    if (typeof content?.[field] !== 'boolean') {
-      throw new Error(`The setting holds no boolean "${field}": ${JSON.stringify(content)}`);
-    }
+  // "the mode off", and the run would remember that as what the server held.
+  if (typeof content?.foldersAlphabetically !== 'boolean') {
+    throw new Error(`The setting holds no boolean "foldersAlphabetically": ${JSON.stringify(content)}`);
   }
-  return {
-    foldersAlphabetically: content.foldersAlphabetically,
-    entriesInDeclarationOrder: content.entriesInDeclarationOrder,
-  };
+  return { foldersAlphabetically: content.foldersAlphabetically };
 }
 
 /**
@@ -285,10 +280,7 @@ export async function saveModes(page, modes) {
   // Read back, because a write this suite believed and the server dropped is exactly the failure
   // that would leave a live Polarion carrying the modes of a test.
   const stored = await readModes(page);
-  if (
-    stored.foldersAlphabetically !== modes.foldersAlphabetically ||
-    stored.entriesInDeclarationOrder !== modes.entriesInDeclarationOrder
-  ) {
+  if (stored.foldersAlphabetically !== modes.foldersAlphabetically) {
     throw new Error(`The modes were not stored: the server holds ${JSON.stringify(stored)}`);
   }
 }

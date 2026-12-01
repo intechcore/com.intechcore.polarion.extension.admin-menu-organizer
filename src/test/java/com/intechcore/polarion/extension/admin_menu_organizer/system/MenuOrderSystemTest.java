@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The settings endpoints of the generic framework need a session. Under a token they answer 409,
  * "Cannot find request attributes in the request context", so this signs in with the login form.
  * <p>
- * Every save writes a revision of the global {@code Default} setting. The modes are put back, the
+ * Every save writes a revision of the global {@code Default} setting. The mode is put back, the
  * revisions of a setting that stays are not: run this against a development instance.
  * <p>
  * The order the menu is drawn in is asserted by the Playwright suite in {@code ui/systest}, which
@@ -40,7 +40,7 @@ class MenuOrderSystemTest {
     private boolean captured;
 
     /**
-     * The modes of the server as the run found them, or null when it stored none. They are one
+     * The mode of the server as the run found it, or null when it stored none. They are one
      * global setting, which the browser suite writes too: run one suite at a time against an
      * instance, or one cleanup puts back what the other one was using.
      */
@@ -52,18 +52,18 @@ class MenuOrderSystemTest {
         polarion.logIn();
 
         // A server that stores nothing answers the content endpoint with the defaults, which reads
-        // the same as two false modes. The revisions tell the two apart: they are empty exactly
+        // the same as a false mode. The revisions tell the two apart: they are empty exactly
         // while nothing is stored, and a run that found no setting has to leave none behind.
         if (revisionCount() > 0) {
             JsonNode stored = polarion.json(CONTENT);
-            storedModes = modes(mode(stored, "foldersAlphabetically"), mode(stored, "entriesInDeclarationOrder"));
+            storedModes = modes(mode(stored, "foldersAlphabetically"));
         }
         captured = true;
     }
 
     /**
      * Whatever the server held before the run is what it holds after it. The write is checked and
-     * read back: a silent failure here would leave a live server carrying the modes of a test.
+     * read back: a silent failure here would leave a live server carrying the mode of a test.
      */
     @AfterAll
     void restoreWhatTheServerHeld() {
@@ -77,16 +77,16 @@ class MenuOrderSystemTest {
             return;
         }
         HttpResponse<String> restored = polarion.put(CONTENT, storedModes);
-        assertThat(restored.statusCode()).as("restoring the stored modes: %s", restored.body()).isIn(200, 204);
+        assertThat(restored.statusCode()).as("restoring the stored mode: %s", restored.body()).isIn(200, 204);
         JsonNode read = polarion.json(CONTENT);
-        assertThat(modes(mode(read, "foldersAlphabetically"), mode(read, "entriesInDeclarationOrder")))
-                .as("the modes the server held before the run").isEqualTo(storedModes);
+        assertThat(modes(mode(read, "foldersAlphabetically")))
+                .as("the mode the server held before the run").isEqualTo(storedModes);
     }
 
 
     /**
      * Reads one mode. An answer of the wrong shape, such as {@code {}} or a field that is not a
-     * boolean, would otherwise arrive here as false, and the run would remember "both modes off" as
+     * boolean, would otherwise arrive here as false, and the run would remember "the mode off" as
      * what the server held and write that back at the end.
      */
     private static boolean mode(@NotNull JsonNode content, @NotNull String field) {
@@ -97,32 +97,27 @@ class MenuOrderSystemTest {
         return value.booleanValue();
     }
 
-    private static String modes(boolean foldersAlphabetically, boolean entriesInDeclarationOrder) {
+    private static String modes(boolean foldersAlphabetically) {
         return """
-                {"foldersAlphabetically":%s,"entriesInDeclarationOrder":%s}"""
-                .formatted(foldersAlphabetically, entriesInDeclarationOrder);
+                {"foldersAlphabetically":%s}"""
+                .formatted(foldersAlphabetically);
     }
 
-    private JsonNode saveAndReadBack(boolean foldersAlphabetically, boolean entriesInDeclarationOrder) {
-        HttpResponse<String> saved = polarion.put(CONTENT, modes(foldersAlphabetically, entriesInDeclarationOrder));
+    private JsonNode saveAndReadBack(boolean foldersAlphabetically) {
+        HttpResponse<String> saved = polarion.put(CONTENT, modes(foldersAlphabetically));
         // Generic answers a stored setting with 204 and no body.
-        assertThat(saved.statusCode()).as("saving the modes: %s", saved.body()).isIn(200, 204);
+        assertThat(saved.statusCode()).as("saving the mode: %s", saved.body()).isIn(200, 204);
         return polarion.json(CONTENT);
     }
 
     @Test
-    void storesBothModesAndReadsThemBack() {
-        JsonNode read = saveAndReadBack(true, true);
+    void storesTheModeAndReadsItBack() {
+        JsonNode read = saveAndReadBack(true);
         assertThat(mode(read, "foldersAlphabetically")).isTrue();
-        assertThat(mode(read, "entriesInDeclarationOrder")).isTrue();
+        assertThat(read.has("entriesInDeclarationOrder")).as("the removed mode").isFalse();
 
-        read = saveAndReadBack(false, true);
+        read = saveAndReadBack(false);
         assertThat(mode(read, "foldersAlphabetically")).isFalse();
-        assertThat(mode(read, "entriesInDeclarationOrder")).isTrue();
-
-        read = saveAndReadBack(false, false);
-        assertThat(mode(read, "foldersAlphabetically")).isFalse();
-        assertThat(mode(read, "entriesInDeclarationOrder")).isFalse();
     }
 
     /**
@@ -134,7 +129,7 @@ class MenuOrderSystemTest {
     void refusesAProjectScope() {
         HttpResponse<String> response = polarion.put(
                 SETTINGS + "/names/Default/content?scope=" + PolarionSystemTestSupport.encode("project/elibrary/"),
-                modes(true, true));
+                modes(true));
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(response.body()).contains("global scope");
@@ -144,18 +139,17 @@ class MenuOrderSystemTest {
     @Test
     void refusesAnotherSettingName() {
         HttpResponse<String> response = polarion.put(
-                SETTINGS + "/names/Other/content?scope=", modes(true, true));
+                SETTINGS + "/names/Other/content?scope=", modes(true));
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(response.body()).contains("Default setting");
     }
 
     @Test
-    void offersTheDefaultsWithBothModesOff() {
+    void offersTheDefaultsWithTheModeOff() {
         JsonNode defaults = polarion.json(SETTINGS + "/default-content");
 
         assertThat(mode(defaults, "foldersAlphabetically")).isFalse();
-        assertThat(mode(defaults, "entriesInDeclarationOrder")).isFalse();
     }
 
     private int revisionCount() {
@@ -172,7 +166,7 @@ class MenuOrderSystemTest {
      */
     @Test
     void deletingTheSettingLeavesNoRevision() {
-        saveAndReadBack(true, true);
+        saveAndReadBack(true);
         assertThat(revisionCount()).as("the setting this test just saved").isPositive();
 
         HttpResponse<String> deleted = polarion.delete(SETTING);
@@ -181,7 +175,6 @@ class MenuOrderSystemTest {
         assertThat(revisionCount()).as("the revisions of a setting that is gone").isZero();
         JsonNode read = polarion.json(CONTENT);
         assertThat(mode(read, "foldersAlphabetically")).isFalse();
-        assertThat(mode(read, "entriesInDeclarationOrder")).isFalse();
     }
 
     /**
@@ -192,13 +185,12 @@ class MenuOrderSystemTest {
     void keepsEveryRevisionOfTheSetting() {
         int before = revisionCount();
 
-        saveAndReadBack(true, false);
-        saveAndReadBack(false, true);
+        saveAndReadBack(true);
+        saveAndReadBack(false);
 
         assertThat(revisionCount()).as("two saves, two more revisions").isGreaterThanOrEqualTo(before + 2);
         JsonNode read = polarion.json(CONTENT);
         assertThat(mode(read, "foldersAlphabetically")).isFalse();
-        assertThat(mode(read, "entriesInDeclarationOrder")).isTrue();
     }
 
 }
