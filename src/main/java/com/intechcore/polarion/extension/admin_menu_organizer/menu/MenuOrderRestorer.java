@@ -99,13 +99,22 @@ public final class MenuOrderRestorer {
                 logger.warn("Administration menu order was not applied: the page extender provider was not injected");
                 return false;
             }
-            return apply(provider, PlatformContext.getPlatform(), trigger, modes);
+            return apply(provider, hiveMindPlatform(), trigger, modes);
         } catch (Exception | LinkageError e) {
             // Every Polarion type named here can move in a future release, and a failure must never take
             // the webapp start or the request down with it.
             logger.warn("Administration menu order was not applied, Polarion's own order is kept", e);
             return false;
         }
+    }
+
+    /**
+     * The platform that carries the HiveMind registry. Up to Polarion 2606 that is the platform itself.
+     * Since Polarion 2612 the platform is {@code GuicePlatform}, which holds the HiveMind platform behind it.
+     */
+    static @NotNull IPlatform hiveMindPlatform() {
+        IPlatform platform = PlatformContext.getPlatform();
+        return platform instanceof IHiveMindPlatform ? platform : GuicePlatform.getHiveMindPlatform();
     }
 
     static boolean apply(@NotNull AdministrationPageExtenderProvider provider, @NotNull IPlatform platform,
