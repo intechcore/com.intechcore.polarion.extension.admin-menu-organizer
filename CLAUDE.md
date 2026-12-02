@@ -27,7 +27,7 @@ mvn clean install -P local-install-into-polarion   # deploy into $POLARION_HOME
   carries no UI build of its own - do not add one back.
 - **Tests** run on `mvn test`/`package`: Java via surefire (JUnit 5 + AssertJ + Mockito, inherited
   from the parent) and the frontend suite through the parent's test-phase execution.
-  `-DskipJsTests=true` skips only the JS tests. Frontend tests live in `ui/test/**` and run in
+  `-Dui.tests.skip=true` skips only the JS tests. Frontend tests live in `ui/test/**` and run in
   **Vitest browser mode** (a real Chromium via Playwright), with an istanbul **90%** gate on all four
   metrics. There are no Playwright e2e tests in this suite: the only browser tests driven by
   Playwright directly are the manual system tests in `ui/systest`, which CI never runs.
@@ -109,7 +109,7 @@ GitHub Actions runs four workflows:
   on purpose: a tag pushed with the default `GITHUB_TOKEN` starts no further workflow, so
   `release.yml` would never see it.
 - `release.yml`: runs on a `v*` tag. It refuses a release that exists already, reads the notes from
-  `CHANGELOG.md`, then runs `deploy` with the generic profiles `gpg-sign,central-publishing`: the
+  `CHANGELOG.md`, then runs `deploy` with the profiles `release-sign-artifacts-with-gpg` (from generic) and `central-publishing` (from `pom.xml`): the
   tests run and the signed bundle goes to Maven Central. It attests the jars and the pom, and creates
   the GitHub release with `gh release create` in one call. Releases are immutable. A second job
   returns `main` to the next `-SNAPSHOT`. The Central credentials and the GPG key are the org
