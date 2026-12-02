@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { DEFAULT_NAME, type MenuOrderModes, createMenuOrderService } from '../services/menuOrder';
 import useRemote from '../services/useRemote';
 
-const BOTH_OFF: MenuOrderModes = { foldersAlphabetically: false, entriesInDeclarationOrder: false };
+const MODE_OFF: MenuOrderModes = { foldersAlphabetically: false };
 
 const LOAD_ERROR = 'Error occurred loading the data.';
 
@@ -19,13 +19,13 @@ function messageOf(error: unknown, fallback: string): string {
   return (error as Error).message || fallback;
 }
 
-/** The Menu Order page: the two ordering modes of the Administration menu, in the global scope. */
+/** The Menu Order page: the ordering mode of the Administration menu, in the global scope. */
 export default function MenuOrder() {
   const { sendRequest } = useRemote();
   const service = useMemo(() => createMenuOrderService(sendRequest), [sendRequest]);
   const { confirm, confirmDialog } = useConfirm();
 
-  const [modes, setModes] = useState<MenuOrderModes>(BOTH_OFF);
+  const [modes, setModes] = useState<MenuOrderModes>(MODE_OFF);
   const [loaded, setLoaded] = useState(false);
   const [loadingError, setLoadingError] = useState(false);
   const [showRevisions, setShowRevisions] = useState(false);
@@ -114,21 +114,6 @@ export default function MenuOrder() {
       )}
 
       <div className="form-wrapper menu-order-page">
-        <div className="menu-order-mode">
-          <label>
-            <input
-              type="checkbox"
-              name="entriesInDeclarationOrder"
-              checked={modes.entriesInDeclarationOrder}
-              onChange={(e) => setModes((prev) => ({ ...prev, entriesInDeclarationOrder: e.target.checked }))}
-            />
-            Pages in the order the extension defines them
-          </label>
-          <p className="menu-order-mode-description">
-            Inside each section, the pages keep the order that the extension defines. Without this option, Polarion
-            shows them in a different order after each restart.
-          </p>
-        </div>
         <div className="menu-order-mode">
           <label>
             <input

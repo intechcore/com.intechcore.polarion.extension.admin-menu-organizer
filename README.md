@@ -23,9 +23,9 @@
 > [!IMPORTANT]
 > Read the [Disclaimer](DISCLAIMER.md) before you use this extension. Use it in production at your own risk.
 
-This Polarion extension keeps the entries of the Administration menu in a stable order.
+This Polarion extension sorts the sections of the Administration menu alphabetically.
 
-Polarion 2606 puts the administration menu entries of all extensions in a different order after each restart. This extension restores the order in which the extensions declare their entries.
+Polarion 2612 shows the administration menu entries in the order in which the extensions declare them. This extension can sort the sections of all extensions from A to Z. The pages inside each section keep their declared order.
 
 ## Build
 
@@ -60,12 +60,9 @@ GitHub releases from 0.1.3 on carry a signed provenance bundle. Verify a downloa
 
 The extension adds the **Admin Menu Organizer** section to the Administration menu of the global scope. The section is not available in projects, because the menu it organizes is one list for the whole server.
 
-By default, the extension changes nothing. Open **Administration > Admin Menu Organizer > Menu Order** to turn on one or both options:
+By default, the extension changes nothing. Open **Administration > Admin Menu Organizer > Menu Order** and turn on **Sections in alphabetical order** to sort the sections of extensions from A to Z.
 
-* **Sort the sections of extensions alphabetically.**
-* **Show the pages of each section in the order the extension declares them.**
-
-Saving applies the order at once. Reload the Polarion page to see it. When both options are off again, the menu returns to the order that Polarion built at startup. The extension also applies the saved options each time Polarion starts.
+Saving applies the order at once. Reload the Polarion page to see it. When the option is off again, the menu returns to the order that Polarion built at startup. The extension also applies the saved option each time Polarion starts.
 
 In a Polarion cluster, saving applies the order only on the node that handles the request. The other nodes apply it at their next restart.
 

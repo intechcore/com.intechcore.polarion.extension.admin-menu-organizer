@@ -57,10 +57,10 @@ class MenuOrderRestorerTest {
         return (List<AdministrationPageExtender>) field.get(provider);
     }
 
-    /** Fills the provider the way Polarion 2606 does: the declared entries through Set.copyOf. */
+    /** Fills the provider the way Polarion 2612 does: the declared entries through a LinkedHashSet. */
     private static AdministrationPageExtenderProvider providerFilledByPolarion(List<AdministrationPageExtender> declaredOrder) {
         AdministrationPageExtenderProvider provider = new AdministrationPageExtenderProvider();
-        provider.setAdministrationPageExtenders(Set.copyOf(declaredOrder));
+        provider.setAdministrationPageExtenders(new LinkedHashSet<>(declaredOrder));
         return provider;
     }
 
@@ -83,7 +83,7 @@ class MenuOrderRestorerTest {
     /**
      * Pins the contract of the setter this class writes through: the entries are kept in the iteration
      * order of the given set. A Polarion upgrade that sorts them, or copies them into a set of its own,
-     * fails here at build time instead of degrading to the randomized menu this class exists to fix.
+     * fails here at build time instead of silently ignoring the order this class writes.
      */
     @Test
     void providerKeepsTheOrderOfTheGivenSet() throws Exception {
@@ -96,8 +96,8 @@ class MenuOrderRestorerTest {
     }
 
     /**
-     * Switching the modes off relies on recomputing Polarion's order instead of storing it, so the
-     * recomputation must match what the provider received.
+     * Switching the mode off relies on recomputing Polarion's order instead of storing it. Polarion keeps
+     * the declared order, so the planner's order without a mode must match what the provider received.
      */
     @Test
     void reproducesTheOrderPolarionBuilds() throws Exception {
@@ -105,7 +105,7 @@ class MenuOrderRestorerTest {
 
         AdministrationPageExtenderProvider provider = providerFilledByPolarion(declaredOrder);
 
-        assertEquals(MenuOrderPlanner.polarionOrder(declaredOrder), liveOrderOf(provider));
+        assertEquals(MenuOrderPlanner.plan(declaredOrder, new MenuOrderModes(false)), liveOrderOf(provider));
     }
 
     // --- Reading the declared order ---
@@ -161,8 +161,8 @@ class MenuOrderRestorerTest {
      */
     @Test
     void neverThrowsOutsideARunningPolarion() {
-        Executable atStartup = () -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(true, true));
-        Executable afterSave = () -> MenuOrderRestorer.apply(new MenuOrderModes(true, true));
+        Executable atStartup = () -> MenuOrderRestorer.applyAtStartup(new MenuOrderModes(true));
+        Executable afterSave = () -> MenuOrderRestorer.apply(new MenuOrderModes(true));
 
         assertDoesNotThrow(atStartup);
         assertDoesNotThrow(afterSave);
@@ -177,21 +177,21 @@ class MenuOrderRestorerTest {
         AdministrationPageExtender css = realExtender("css");
         AdministrationPageExtenderProvider provider = new AdministrationPageExtenderProvider();
         provider.setAdministrationPageExtenders(new LinkedHashSet<>(List.of(css, about)));
-        MenuOrderModes bothOn = new MenuOrderModes(true, true);
+        MenuOrderModes alphabetical = new MenuOrderModes(true);
 
         assertTrue(MenuOrderRestorer.apply(provider, platformWith(registryHolding(List.of(about, css))),
-                Trigger.MODES_CHANGED, bothOn));
+                Trigger.MODES_CHANGED, alphabetical));
         // Nothing to read the declared order from, so the menu keeps whatever Polarion built.
-        assertFalse(MenuOrderRestorer.apply(provider, mock(IPlatform.class), Trigger.MODES_CHANGED, bothOn));
+        assertFalse(MenuOrderRestorer.apply(provider, mock(IPlatform.class), Trigger.MODES_CHANGED, alphabetical));
         // At startup an unconfigured menu is left alone, and that is the order the modes ask for.
         assertTrue(MenuOrderRestorer.apply(provider, mock(IPlatform.class), Trigger.STARTUP,
-                new MenuOrderModes(false, false)));
+                new MenuOrderModes(false)));
     }
 
     /** Outside a running Polarion nothing can be applied, and the entry points have to say so. */
     @Test
     void reportsAFailureOutsideARunningPolarion() {
-        assertFalse(MenuOrderRestorer.apply(new MenuOrderModes(true, true)));
+        assertFalse(MenuOrderRestorer.apply(new MenuOrderModes(true)));
     }
 
     /**
@@ -217,7 +217,7 @@ class MenuOrderRestorerTest {
              MockedStatic<PlatformContext> platformContext = mockStatic(PlatformContext.class)) {
             platformContext.when(PlatformContext::getPlatform).thenReturn(platform);
 
-            assertTrue(MenuOrderRestorer.apply(new MenuOrderModes(false, true)));
+            assertTrue(MenuOrderRestorer.apply(new MenuOrderModes(true)));
         }
 
         assertEquals("ext/about, ext/css", MenuOrderRestorer.describe(liveOrderOf(provider)));
@@ -233,7 +233,7 @@ class MenuOrderRestorerTest {
              MockedStatic<PlatformContext> platformContext = mockStatic(PlatformContext.class)) {
             platformContext.when(PlatformContext::getPlatform).thenThrow(new IllegalStateException("platform was not initialized yet"));
 
-            assertFalse(MenuOrderRestorer.apply(new MenuOrderModes(true, true)));
+            assertFalse(MenuOrderRestorer.apply(new MenuOrderModes(true)));
         }
     }
 
@@ -244,7 +244,7 @@ class MenuOrderRestorerTest {
              MockedStatic<PlatformContext> platformContext = mockStatic(PlatformContext.class)) {
             platformContext.when(PlatformContext::getPlatform).thenThrow(new NoSuchMethodError("IHiveMindPlatform.getRegistry()"));
 
-            assertFalse(MenuOrderRestorer.apply(new MenuOrderModes(true, true)));
+            assertFalse(MenuOrderRestorer.apply(new MenuOrderModes(true)));
         }
     }
 
@@ -262,34 +262,36 @@ class MenuOrderRestorerTest {
         AdministrationPageExtenderProvider provider = new AdministrationPageExtenderProvider();
         provider.setAdministrationPageExtenders(new LinkedHashSet<>(List.of(css, webhooks, about)));
 
-        MenuOrderRestorer.apply(provider, platformWith(registryHolding(List.of(about, css, webhooks))), Trigger.MODES_CHANGED, new MenuOrderModes(false, true));
+        MenuOrderRestorer.apply(provider, platformWith(registryHolding(List.of(about, css, webhooks))), Trigger.MODES_CHANGED, new MenuOrderModes(true));
 
         assertEquals("ext/about, ext/css, ext/webhooks", MenuOrderRestorer.describe(liveOrderOf(provider)));
     }
 
     @Test
     void returnsToPolarionsOrderWhenTheModesAreSwitchedOff() throws Exception {
-        List<AdministrationPageExtender> declaredOrder = List.of(realExtender("a"), realExtender("b"), realExtender("c"), realExtender("d"), realExtender("e"));
+        AdministrationPageExtender zedAbout = realExtender("zed", "Zed", "about");
+        AdministrationPageExtender alphaAbout = realExtender("alpha", "Alpha", "about");
+        List<AdministrationPageExtender> declaredOrder = List.of(zedAbout, alphaAbout);
         AdministrationPageExtenderProvider provider = providerFilledByPolarion(declaredOrder);
         List<AdministrationPageExtender> polarionOrder = new ArrayList<>(liveOrderOf(provider));
         IPlatform platform = platformWith(registryHolding(declaredOrder));
 
-        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(false, true));
-        assertEquals(declaredOrder, liveOrderOf(provider));
-        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(false, false));
+        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(true));
+        assertEquals(List.of(alphaAbout, zedAbout), liveOrderOf(provider));
+        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(false));
 
         assertEquals(polarionOrder, liveOrderOf(provider));
     }
 
     @Test
-    void changesNothingAtStartupWithBothModesOff() throws Exception {
+    void changesNothingAtStartupWithTheModeOff() throws Exception {
         AdministrationPageExtender about = realExtender("about");
         AdministrationPageExtender css = realExtender("css");
         AdministrationPageExtenderProvider provider = new AdministrationPageExtenderProvider();
         provider.setAdministrationPageExtenders(new LinkedHashSet<>(List.of(css, about)));
         List<AdministrationPageExtender> before = new ArrayList<>(liveOrderOf(provider));
 
-        MenuOrderRestorer.apply(provider, platformWith(registryHolding(List.of(about, css))), Trigger.STARTUP, new MenuOrderModes(false, false));
+        MenuOrderRestorer.apply(provider, platformWith(registryHolding(List.of(about, css))), Trigger.STARTUP, new MenuOrderModes(false));
 
         assertEquals(before, liveOrderOf(provider));
     }
@@ -301,7 +303,7 @@ class MenuOrderRestorerTest {
         AdministrationPageExtenderProvider provider = new AdministrationPageExtenderProvider();
         provider.setAdministrationPageExtenders(new LinkedHashSet<>(List.of(css, about)));
 
-        MenuOrderRestorer.apply(provider, platformWith(registryHolding(List.of(about, css))), Trigger.STARTUP, new MenuOrderModes(false, true));
+        MenuOrderRestorer.apply(provider, platformWith(registryHolding(List.of(about, css))), Trigger.STARTUP, new MenuOrderModes(true));
 
         assertEquals("ext/about, ext/css", MenuOrderRestorer.describe(liveOrderOf(provider)));
     }
@@ -314,9 +316,9 @@ class MenuOrderRestorerTest {
         provider.setAdministrationPageExtenders(new LinkedHashSet<>(List.of(css, about)));
         IPlatform platform = platformWith(registryHolding(List.of(about, css)));
 
-        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(true, true));
+        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(true));
         List<AdministrationPageExtender> afterFirstRun = new ArrayList<>(liveOrderOf(provider));
-        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(true, true));
+        MenuOrderRestorer.apply(provider, platform, Trigger.MODES_CHANGED, new MenuOrderModes(true));
 
         assertEquals(afterFirstRun, liveOrderOf(provider));
     }
@@ -332,7 +334,7 @@ class MenuOrderRestorerTest {
                 realExtender("core", "Core", "properties"));
         AdministrationPageExtenderProvider provider = providerFilledByPolarion(declaredOrder);
 
-        MenuOrderRestorer.apply(provider, platformWith(registryHolding(declaredOrder)), Trigger.MODES_CHANGED, new MenuOrderModes(true, true));
+        MenuOrderRestorer.apply(provider, platformWith(registryHolding(declaredOrder)), Trigger.MODES_CHANGED, new MenuOrderModes(true));
 
         List<AdministrationPageExtender> liveOrder = liveOrderOf(provider);
         assertEquals(declaredOrder.size(), liveOrder.size());
@@ -351,7 +353,7 @@ class MenuOrderRestorerTest {
         // Same ids, different instances.
         List<AdministrationPageExtender> registryOrder = List.of(realExtender("about"), realExtender("css"));
 
-        MenuOrderRestorer.apply(provider, platformWith(registryHolding(registryOrder)), Trigger.MODES_CHANGED, new MenuOrderModes(true, true));
+        MenuOrderRestorer.apply(provider, platformWith(registryHolding(registryOrder)), Trigger.MODES_CHANGED, new MenuOrderModes(true));
 
         assertEquals(registryOrder, liveOrderOf(provider));
     }
@@ -361,7 +363,7 @@ class MenuOrderRestorerTest {
         AdministrationPageExtenderProvider provider = new AdministrationPageExtenderProvider();
         provider.setAdministrationPageExtenders(new LinkedHashSet<>(List.of(realExtender("css"), realExtender("about"))));
 
-        MenuOrderRestorer.apply(provider, mock(IPlatform.class), Trigger.MODES_CHANGED, new MenuOrderModes(true, true));
+        MenuOrderRestorer.apply(provider, mock(IPlatform.class), Trigger.MODES_CHANGED, new MenuOrderModes(true));
 
         assertEquals("ext/css, ext/about", MenuOrderRestorer.describe(liveOrderOf(provider)));
     }

@@ -10,41 +10,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MenuOrderSettingsModelTest {
 
-    private static MenuOrderSettingsModel model(boolean foldersAlphabetically, boolean entriesInDeclarationOrder) {
+    private static final String REMOVED_ENTRY = "ENTRIES IN DECLARATION ORDER";
+
+    private static MenuOrderSettingsModel model(boolean foldersAlphabetically) {
         MenuOrderSettingsModel model = new MenuOrderSettingsModel();
         model.setFoldersAlphabetically(foldersAlphabetically);
-        model.setEntriesInDeclarationOrder(entriesInDeclarationOrder);
         return model;
     }
 
     @Test
-    void bothModesAreOffByDefault() {
+    void theModeIsOffByDefault() {
         MenuOrderSettingsModel model = new MenuOrderSettingsModel();
 
         assertFalse(model.isFoldersAlphabetically());
-        assertFalse(model.isEntriesInDeclarationOrder());
         assertTrue(model.modes().polarionsOwnOrder());
     }
 
     @Test
-    void modes_carriesBothFlags() {
-        assertEquals(new MenuOrderModes(true, false), model(true, false).modes());
-        assertEquals(new MenuOrderModes(false, true), model(false, true).modes());
+    void modes_carriesTheFlag() {
+        assertEquals(new MenuOrderModes(true), model(true).modes());
+        assertEquals(new MenuOrderModes(false), model(false).modes());
     }
 
-    /** The stored text is what a revision holds, so a mode has to survive the round trip. */
+    /** The stored text is what a revision holds, so the mode has to survive the round trip. */
     @Test
     void survivesSerialization() {
         MenuOrderSettingsModel stored = new MenuOrderSettingsModel();
         stored.setName("Default");
         stored.setFoldersAlphabetically(true);
-        stored.setEntriesInDeclarationOrder(true);
 
         MenuOrderSettingsModel read = new MenuOrderSettingsModel();
         read.deserialize(stored.serialize());
 
         assertTrue(read.isFoldersAlphabetically());
-        assertTrue(read.isEntriesInDeclarationOrder());
     }
 
     @Test
@@ -54,33 +52,49 @@ class MenuOrderSettingsModelTest {
         read.deserialize(new MenuOrderSettingsModel().serialize());
 
         assertFalse(read.isFoldersAlphabetically());
-        assertFalse(read.isEntriesInDeclarationOrder());
+    }
+
+    /** A setting stored by an earlier version holds an entry for the removed mode. It is ignored. */
+    @Test
+    void ignoresTheEntryOfTheRemovedMode() {
+        for (boolean foldersAlphabetically : new boolean[]{false, true}) {
+            MenuOrderSettingsModel stored = new StoredByAnEarlierVersion();
+            stored.setName("Default");
+            stored.setFoldersAlphabetically(foldersAlphabetically);
+            String serialized = stored.serialize();
+            assertTrue(serialized.contains(REMOVED_ENTRY));
+
+            MenuOrderSettingsModel read = new MenuOrderSettingsModel();
+            read.deserialize(serialized);
+
+            assertEquals(foldersAlphabetically, read.isFoldersAlphabetically());
+            assertEquals(new MenuOrderModes(foldersAlphabetically), read.modes());
+            assertFalse(read.serialize().contains(REMOVED_ENTRY));
+        }
     }
 
     @Test
-    void equalsAndHashCodeFollowBothModes() {
-        assertEquals(model(true, true), model(true, true));
-        assertEquals(model(true, true).hashCode(), model(true, true).hashCode());
-        assertNotEquals(model(true, true).hashCode(), model(false, false).hashCode());
-        assertNotEquals(model(true, true), model(true, false));
-        assertNotEquals(model(true, true), model(false, true));
-        assertNotEquals(model(true, true), null);
-        assertNotEquals(model(true, true), "not a model");
+    void equalsAndHashCodeFollowTheMode() {
+        assertEquals(model(true), model(true));
+        assertEquals(model(true).hashCode(), model(true).hashCode());
+        assertNotEquals(model(true).hashCode(), model(false).hashCode());
+        assertNotEquals(model(true), model(false));
+        assertNotEquals(model(true), null);
+        assertNotEquals(model(true), "not a model");
     }
 
     @Test
     void equalsCoversTheInheritedFieldsAndSubclasses() {
-        MenuOrderSettingsModel model = model(true, true);
+        MenuOrderSettingsModel model = model(true);
         assertEquals(model, model);
 
-        MenuOrderSettingsModel named = model(true, true);
+        MenuOrderSettingsModel named = model(true);
         named.setName("Default");
         assertNotEquals(model, named);
 
         // A type that refuses to be compared is not equal, whatever its fields hold.
         MenuOrderSettingsModel refusing = new RefusesComparison();
         refusing.setFoldersAlphabetically(true);
-        refusing.setEntriesInDeclarationOrder(true);
         assertNotEquals(model, refusing);
     }
 
@@ -89,6 +103,14 @@ class MenuOrderSettingsModelTest {
         @Override
         protected boolean canEqual(Object other) {
             return false;
+        }
+    }
+
+    /** Writes the setting as an earlier version did, with the entry of the removed mode switched on. */
+    private static final class StoredByAnEarlierVersion extends MenuOrderSettingsModel {
+        @Override
+        protected String serializeModelData() {
+            return super.serializeModelData() + serializeEntry(REMOVED_ENTRY, "true");
         }
     }
 }

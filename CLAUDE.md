@@ -4,14 +4,15 @@ Guidance for working in this repository.
 
 ## What this is
 
-`com.intechcore.polarion.extension.admin-menu-organizer` - a Polarion ALM extension that keeps the
-entries of the Administration menu in a stable order. It builds on the SBB
+`com.intechcore.polarion.extension.admin-menu-organizer` - a Polarion ALM extension that sorts the
+sections of the Administration menu alphabetically. It builds on the SBB
 `ch.sbb.polarion.extension.generic` framework (parent POM) and targets
 **Polarion 2606 / Tomcat 11 / Jakarta EE 11**.
 
-Polarion 2606 collects the administration menu entries in an unordered set, so their order changes
-at every restart. This extension reorders what Polarion already loaded. It adds no entries and
-removes none.
+Polarion 2612 keeps the administration menu entries in declaration order. Polarion 2606 shuffled them
+at every restart, and earlier versions of this extension offered an "entries in declaration order"
+mode against that. This branch keeps only "folders alphabetically". The extension reorders what
+Polarion already loaded. It adds no entries and removes none.
 
 ## Build & verify
 
@@ -26,7 +27,7 @@ mvn clean install -P local-install-into-polarion   # deploy into $POLARION_HOME
   carries no UI build of its own - do not add one back.
 - **Tests** run on `mvn test`/`package`: Java via surefire (JUnit 5 + AssertJ + Mockito, inherited
   from the parent) and the frontend suite through the parent's test-phase execution.
-  `-DskipJsTests=true` skips only the JS tests. Frontend tests live in `ui/test/**` and run in
+  `-Dui.tests.skip=true` skips only the JS tests. Frontend tests live in `ui/test/**` and run in
   **Vitest browser mode** (a real Chromium via Playwright), with an istanbul **90%** gate on all four
   metrics. There are no Playwright e2e tests in this suite: the only browser tests driven by
   Playwright directly are the manual system tests in `ui/systest`, which CI never runs.
@@ -64,26 +65,27 @@ npm run systest:update:docker            # rewrites ui/systest/expected/
 - `src/test/java/.../system/*SystemTest.java` is excluded by surefire by default; the `system-tests`
   profile includes only those. Without a Polarion answering, every one of them **skips**.
 - `ui/systest/` drives a browser: it signs in, opens Administration, reads the entries the page
-  draws and asserts the order for both modes. That is the only place the product's promise can be
+  draws and asserts the order with the mode on and off. That is the only place the product's promise can be
   checked end to end, because the menu is drawn by GWT and no endpoint reports it. Whether a save
   reached the live menu is therefore asserted there, not from the log: this repository does not
   assert log output.
-- The order with both modes off is **read as a baseline**, not predicted: it follows identity hash
-  codes. The suite compares what it gets back after switching the modes off with that baseline.
+- The section order with the mode off is **read as a baseline**, not predicted: it depends on the
+  extensions installed. The suite compares what it gets back after switching the mode off with that
+  baseline.
 - **Polarion answers only requests whose Host header matches `base.url`** (`http://localhost`), and a
   browser writes that header from the URL it opens. Inside the container the suite therefore reaches
   Polarion through `systest/host-bridge.mjs`, a TCP forward from `localhost` on the port
   `POLARION_URL` names: 80 by default, 443 under https.
 - **Both suites write one global setting**, the `Default` menu order, and each puts back what it
   found. Run one suite at a time against an instance: overlapping runs restore each other's
-  temporary modes. The Java client uses the trust store of its JVM, so an https instance with a
+  temporary mode. The Java client uses the trust store of its JVM, so an https instance with a
   certificate that JVM does not trust fails the run rather than skipping it.
 - The settings endpoints of generic need a **session**: under a token they answer 409, "Cannot find
   request attributes in the request context". Both suites sign in with the login form, which carries
   a CSRF token in a hidden field.
 - The suites change the stored menu order and put back what they found. A server that stored no
-  setting gets it removed again: the revisions endpoint is what tells "nothing stored" from "both
-  modes off", because the content endpoint answers the defaults for both. **What they cannot put
+  setting gets it removed again: the revisions endpoint is what tells "nothing stored" from "the
+  mode off", because the content endpoint answers the defaults for both. **What they cannot put
   back is the revision history**: every save writes a revision of the global `Default` setting, and those
   stay. A run leaves about ten of them. Run the suites against a development instance, not against a
   server whose settings history anyone reads.
@@ -107,7 +109,7 @@ GitHub Actions runs four workflows:
   on purpose: a tag pushed with the default `GITHUB_TOKEN` starts no further workflow, so
   `release.yml` would never see it.
 - `release.yml`: runs on a `v*` tag. It refuses a release that exists already, reads the notes from
-  `CHANGELOG.md`, then runs `deploy` with the generic profiles `gpg-sign,central-publishing`: the
+  `CHANGELOG.md`, then runs `deploy` with the profiles `release-sign-artifacts-with-gpg` (from generic) and `central-publishing` (from `pom.xml`): the
   tests run and the signed bundle goes to Maven Central. It attests the jars and the pom, and creates
   the GitHub release with `gh release create` in one call. Releases are immutable. A second job
   returns `main` to the next `-SNAPSHOT`. The Central credentials and the GPG key are the org
@@ -132,7 +134,7 @@ Two layers: a Java/Polarion backend and a React frontend.
 **Java** (`src/main/java/.../admin_menu_organizer/`)
 
 - `menu/MenuOrderRestorer` - the whole trick. It reads the menu configuration from the HiveMind
-  registry, which still holds it in declaration order, and writes the planned order back through
+  registry, which holds it in declaration order, and writes the planned order back through
   `AdministrationPageExtenderProvider.setAdministrationPageExtenders(Set)`. Both members are public,
   so **the class holds no reflection**: a signature that changes in a future Polarion breaks the
   build instead of a customer's menu. The setter keeps the iteration order of the set it receives,
@@ -146,11 +148,12 @@ Two layers: a Java/Polarion backend and a React frontend.
   https://testdrive.polarion.com/polarion/sdk/). The administration menu has no documented extension
   point at all, so this extension cannot be written against the Open API. What it does use from
   there: `IPlatform`, `PlatformContext`, `ISecurityService` and `Logger`.
-- `menu/MenuOrderModes` - the two flags as one record, passed to the restorer and the planner.
+- `menu/MenuOrderModes` - the `foldersAlphabetically` flag as a record, passed to the restorer and
+  the planner.
   `MenuOrderSettingsModel.modes()` is the single place that builds it.
-- `menu/MenuOrderPlanner` - the pure part: given the extenders and the two flags, it computes the
-  order. Sections sort through a `Collator` with `SECONDARY` strength, so the order does not depend
-  on the platform locale. This is where the 501 unit tests live.
+- `menu/MenuOrderPlanner` - the pure part: given the extenders in declared order and the flag, it
+  computes the order. Without the flag that is the declared order, which is Polarion's own. Sections sort through a `Collator` with `SECONDARY` strength, so the order does not depend
+  on the platform locale. This is where most of the unit tests live.
 - `MenuOrderStartupListener` - applies the stored order once per server start. It is declared as a
   `<listener>` in `webapp/admin-menu-organizer-app/WEB-INF/web.xml`, not driven from the servlet.
 - `settings/MenuOrderSettings` + `MenuOrderSettingsModel` - the persisted settings. The order lives
@@ -169,7 +172,7 @@ Two layers: a Java/Polarion backend and a React frontend.
 **React** (`ui/`) - Vite + React 19 + TypeScript SPA on the shared
 `@sbb-polarion/react-sbb-polarion` (RSP) library. One app, page selected by `?feature=`:
 
-- `pages/MenuOrder.tsx` - the product surface: the two ordering modes, the shared
+- `pages/MenuOrder.tsx` - the product surface: the ordering mode, the shared
   `ConfigurationButtons` and the revisions table. It loads only the stored content on mount; the
   revisions and the defaults are fetched when the user asks for them.
 - `pages/About.tsx` - RSP's shared `About` component, fed this extension's endpoints.

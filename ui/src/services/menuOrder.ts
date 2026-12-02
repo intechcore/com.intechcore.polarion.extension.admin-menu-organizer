@@ -6,10 +6,9 @@ const GLOBAL_SCOPE = '';
 /** The single, always-present setting name of the generic settings framework. */
 export const DEFAULT_NAME = 'Default';
 
-/** The two ordering modes of the Administration menu, as the menu-order setting stores them. */
+/** The ordering mode of the Administration menu, as the menu-order setting stores it. */
 export interface MenuOrderModes {
   foldersAlphabetically: boolean;
-  entriesInDeclarationOrder: boolean;
 }
 
 export interface MenuOrderService {
@@ -41,11 +40,10 @@ async function ok(response: Response): Promise<void> {
   }
 }
 
-/** Only the two modes: anything else in a stored setting, such as its bundle timestamp, stays out of the form. */
+/** Only the mode: anything else in a stored setting, such as its bundle timestamp, stays out of the form. */
 function modesOf(content: Partial<MenuOrderModes>): MenuOrderModes {
   return {
     foldersAlphabetically: content.foldersAlphabetically === true,
-    entriesInDeclarationOrder: content.entriesInDeclarationOrder === true,
   };
 }
 

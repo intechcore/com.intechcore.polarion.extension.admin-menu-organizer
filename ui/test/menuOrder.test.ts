@@ -18,17 +18,23 @@ afterEach(() => {
 });
 
 describe('menu order service', () => {
-  it('reads the modes of the global Default setting and ignores the rest of it', async () => {
+  it('reads the mode of the global Default setting and ignores the rest of it', async () => {
     const { service, calls } = serviceAnswering(
       jsonResponse({
         foldersAlphabetically: true,
-        entriesInDeclarationOrder: 'yes',
+        entriesInDeclarationOrder: true,
         bundleTimestamp: '2026-09-14 12:00',
       }),
     );
 
-    expect(await service.loadModes()).toEqual({ foldersAlphabetically: true, entriesInDeclarationOrder: false });
+    expect(await service.loadModes()).toEqual({ foldersAlphabetically: true });
     expect(calls[0]).toMatchObject({ method: 'GET', url: '/settings/menu-order/names/Default/content?scope=' });
+  });
+
+  it('reads a mode that is not a boolean as off', async () => {
+    const { service } = serviceAnswering(jsonResponse({ foldersAlphabetically: 'yes' }));
+
+    expect(await service.loadModes()).toEqual({ foldersAlphabetically: false });
   });
 
   it('reads a revision of the setting', async () => {
@@ -39,28 +45,23 @@ describe('menu order service', () => {
     expect(calls[0].url).toBe('/settings/menu-order/names/Default/content?scope=&revision=42');
   });
 
-  it('saves only the two modes', async () => {
+  it('saves only the mode', async () => {
     const { service, calls } = serviceAnswering(new Response(null, { status: 204 }));
+    const withExtraFields = { foldersAlphabetically: true, entriesInDeclarationOrder: true };
 
-    await service.saveModes({ foldersAlphabetically: false, entriesInDeclarationOrder: true });
+    await service.saveModes(withExtraFields);
 
     expect(calls[0]).toMatchObject({
       method: 'PUT',
       url: '/settings/menu-order/names/Default/content?scope=',
       contentType: 'application/json',
     });
-    expect(JSON.parse(String(calls[0].body))).toEqual({
-      foldersAlphabetically: false,
-      entriesInDeclarationOrder: true,
-    });
+    expect(JSON.parse(String(calls[0].body))).toEqual({ foldersAlphabetically: true });
   });
 
   it('reads the default modes and the revisions', async () => {
-    const defaults = serviceAnswering(jsonResponse({ foldersAlphabetically: false, entriesInDeclarationOrder: false }));
-    expect(await defaults.service.loadDefaultModes()).toEqual({
-      foldersAlphabetically: false,
-      entriesInDeclarationOrder: false,
-    });
+    const defaults = serviceAnswering(jsonResponse({ foldersAlphabetically: false }));
+    expect(await defaults.service.loadDefaultModes()).toEqual({ foldersAlphabetically: false });
     expect(defaults.calls[0].url).toBe('/settings/menu-order/default-content');
 
     const revisions = serviceAnswering(jsonResponse([{ name: '42' }]));
@@ -71,9 +72,7 @@ describe('menu order service', () => {
   it('fails with the message the backend sent', async () => {
     const { service } = serviceAnswering(jsonResponse({ errorMessage: 'global scope only' }, 400));
 
-    await expect(service.saveModes({ foldersAlphabetically: true, entriesInDeclarationOrder: true })).rejects.toThrow(
-      'global scope only',
-    );
+    await expect(service.saveModes({ foldersAlphabetically: true })).rejects.toThrow('global scope only');
   });
 
   it('falls back to the message field, then to the status', async () => {

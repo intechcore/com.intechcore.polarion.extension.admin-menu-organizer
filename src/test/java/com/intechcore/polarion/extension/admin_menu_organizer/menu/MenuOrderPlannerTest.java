@@ -1,7 +1,6 @@
 package com.intechcore.polarion.extension.admin_menu_organizer.menu;
 
 import com.polarion.alm.administration.web.server.AdministrationPageExtender;
-import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -11,13 +10,8 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * Polarion's order follows the identity hash codes of the entries, so every repetition of a test builds
- * fresh entries and meets a different starting order.
- */
+/** Polarion keeps the declared order, so the planner starts from it. */
 class MenuOrderPlannerTest {
-
-    private static final int REPETITIONS = 50;
 
     private static AdministrationPageExtender entry(String folderId, String folderName, String name) {
         AdministrationPageExtender extender = new AdministrationPageExtender();
@@ -63,50 +57,29 @@ class MenuOrderPlannerTest {
         assertEquals(folders(entries), runs, "every folder must be one contiguous block");
     }
 
-    @RepeatedTest(REPETITIONS)
-    void keepsPolarionsOrderWithBothModesOff() {
+    @Test
+    void keepsTheDeclaredOrderWithTheModeOff() {
         List<AdministrationPageExtender> declared = declared();
 
-        assertEquals(MenuOrderPlanner.polarionOrder(declared), MenuOrderPlanner.plan(declared, new MenuOrderModes(false, false)));
+        assertEquals(declared, MenuOrderPlanner.plan(declared, new MenuOrderModes(false)));
     }
 
     @Test
-    void polarionOrderHoldsTheSameEntriesAsDeclared() {
+    void ordersFoldersAlphabeticallyAndKeepsTheEntriesInDeclaredOrder() {
         List<AdministrationPageExtender> declared = declared();
 
-        assertEquals(Set.copyOf(declared), Set.copyOf(MenuOrderPlanner.polarionOrder(declared)));
-    }
-
-    @RepeatedTest(REPETITIONS)
-    void ordersEntriesByDeclarationAndKeepsTheFoldersWherePolarionPutThem() {
-        List<AdministrationPageExtender> declared = declared();
-        List<AdministrationPageExtender> polarionOrder = MenuOrderPlanner.polarionOrder(declared);
-
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(false, true));
-
-        assertContiguousFolders(planned);
-        assertEquals(folders(polarionOrder), folders(planned));
-        for (String folder : folders(planned)) {
-            assertEquals(entriesOf(declared, folder), entriesOf(planned, folder));
-        }
-    }
-
-    @RepeatedTest(REPETITIONS)
-    void ordersFoldersAlphabeticallyAndKeepsTheEntriesWherePolarionPutThem() {
-        List<AdministrationPageExtender> declared = declared();
-        List<AdministrationPageExtender> polarionOrder = MenuOrderPlanner.polarionOrder(declared);
-
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, false));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
         assertContiguousFolders(planned);
         assertEquals(List.of("Audit Log", "diff tool", "PDF Export"), folders(planned));
         for (String folder : folders(planned)) {
-            assertEquals(entriesOf(polarionOrder, folder), entriesOf(planned, folder));
+            assertEquals(entriesOf(declared, folder), entriesOf(planned, folder));
         }
+        assertEquals(List.of(declared.get(5), declared.get(3), declared.get(4), declared.get(0), declared.get(1), declared.get(2)), planned);
     }
 
     /** A plain case-insensitive comparison puts every accented name after Z. */
-    @RepeatedTest(REPETITIONS)
+    @Test
     void ordersAnAccentedFolderNameNextToItsBaseLetter() {
         AdministrationPageExtender zed = entry("zed", "Zed", "About");
         AdministrationPageExtender overview = entry("overview", "Übersicht", "About");
@@ -115,95 +88,72 @@ class MenuOrderPlannerTest {
         AdministrationPageExtender audit = entry("audit", "Audit Log", "About");
         List<AdministrationPageExtender> declared = List.of(zed, overview, tools, apples, audit);
 
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, true));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
         assertEquals(List.of(apples, audit, tools, overview, zed), planned);
     }
 
-    @RepeatedTest(REPETITIONS)
-    void appliesBothModesTogether() {
-        List<AdministrationPageExtender> declared = declared();
-
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, true));
-
-        assertEquals(List.of(declared.get(5), declared.get(3), declared.get(4), declared.get(0), declared.get(1), declared.get(2)), planned);
-    }
-
     /** Polarion's menu puts an entry that names only the folder id into the folder another entry names. */
-    @RepeatedTest(REPETITIONS)
+    @Test
     void placesAnEntryGivingOnlyTheFolderIdInThatFolder() {
         AdministrationPageExtender about = entry("pdf", "PDF Export", "About");
         AdministrationPageExtender restApi = entry("pdf", null, "REST API");
         AdministrationPageExtender aaa = entry("aaa", "AAA", "About");
         List<AdministrationPageExtender> declared = List.of(about, restApi, aaa);
 
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, true));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
         assertEquals(List.of(aaa, about, restApi), planned);
     }
 
     /**
-     * Polarion places a folder where the first entry naming it is. An entry that gives only the folder id,
-     * such as a REST API page, can come earlier in Polarion's order and must not move the folder.
+     * Polarion places a folder where the first entry naming it is. Two folders whose names compare equal
+     * keep that place, and an entry that gives only the folder id must not move its folder ahead.
      */
-    @RepeatedTest(REPETITIONS)
+    @Test
     void keepsAFolderWhereItsFirstNamingEntryIsWhenAnEntryGivesOnlyItsId() {
-        List<AdministrationPageExtender> declared = List.of(
-                entry("pdf", null, "REST API"),
-                entry("pdf", "PDF Export", "About"),
-                entry("diff", null, "REST API"),
-                entry("diff", "Diff Tool", "About"),
-                entry("xml", null, "REST API"),
-                entry("xml", "XML Repair", "About"));
-        List<AdministrationPageExtender> polarionOrder = MenuOrderPlanner.polarionOrder(declared);
+        AdministrationPageExtender restApi = entry("lower", null, "REST API");
+        AdministrationPageExtender upperAbout = entry("upper", "PDF Export", "About");
+        AdministrationPageExtender lowerAbout = entry("lower", "pdf export", "About");
+        List<AdministrationPageExtender> declared = List.of(restApi, upperAbout, lowerAbout);
 
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(false, true));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
-        assertEquals(foldersAsPolarionPlacesThem(polarionOrder), foldersAsPolarionPlacesThem(planned));
+        assertEquals(List.of(upperAbout, restApi, lowerAbout), planned);
     }
 
-    private static List<String> foldersAsPolarionPlacesThem(List<?> entries) {
-        return new ArrayList<>(new LinkedHashSet<>(entries.stream()
-                .map(AdministrationPageExtender.class::cast)
-                .map(AdministrationPageExtender::getParentNodeName)
-                .filter(name -> name != null && !name.isEmpty())
-                .toList()));
-    }
-
-    @RepeatedTest(REPETITIONS)
+    @Test
     void placesAnEntryGivingOnlyTheFolderNameInThatFolder() {
         AdministrationPageExtender about = entry("pdf", "PDF Export", "About");
         AdministrationPageExtender guide = entry(null, "PDF Export", "User Guide");
         AdministrationPageExtender zed = entry("zed", "Zed", "About");
         List<AdministrationPageExtender> declared = List.of(about, zed, guide);
 
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, true));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
         assertEquals(List.of(about, guide, zed), planned);
     }
 
-    @RepeatedTest(REPETITIONS)
+    @Test
     void keepsAFolderNamedOnlyByNameTogether() {
         AdministrationPageExtender first = entry(null, "Tools", "First");
         AdministrationPageExtender second = entry(null, "Tools", "Second");
         AdministrationPageExtender other = entry("abc", "Abc", "About");
         List<AdministrationPageExtender> declared = List.of(first, other, second);
 
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, true));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
         assertEquals(List.of(other, first, second), planned);
     }
 
-    @RepeatedTest(REPETITIONS)
+    @Test
     void neverChangesTheEntries() {
         List<AdministrationPageExtender> declared = declared();
 
         for (boolean folders : new boolean[]{false, true}) {
-            for (boolean entries : new boolean[]{false, true}) {
-                List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(folders, entries));
-                assertEquals(declared.size(), planned.size());
-                assertEquals(Set.copyOf(declared), Set.copyOf(planned));
-            }
+            List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(folders));
+            assertEquals(declared.size(), planned.size());
+            assertEquals(Set.copyOf(declared), Set.copyOf(planned));
         }
     }
 
@@ -221,7 +171,7 @@ class MenuOrderPlannerTest {
         aaa.setParentNodeId("aaa-folder");
         List<AdministrationPageExtender> declared = List.of(zzz, aaa);
 
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, true));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
         assertEquals(List.of(aaa, zzz), planned);
     }
@@ -239,7 +189,7 @@ class MenuOrderPlannerTest {
         inFolder.setParentNodeName("Alpha");
         List<AdministrationPageExtender> declared = List.of(loose, inFolder);
 
-        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true, true));
+        List<AdministrationPageExtender> planned = MenuOrderPlanner.plan(declared, new MenuOrderModes(true));
 
         assertEquals(List.of(inFolder, loose), planned);
     }

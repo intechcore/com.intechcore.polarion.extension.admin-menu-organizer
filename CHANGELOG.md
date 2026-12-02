@@ -9,6 +9,14 @@ Releases before 0.1.3 are listed on the
 
 ## [Unreleased]
 
+### Fixed
+- "Sections in alphabetical order" had no effect on Polarion 2612: the extension did not find the
+  HiveMind registry behind the Guice platform of Polarion 2612.
+
+### Removed
+- The option "Pages in the order the extension defines them". Polarion 2612 keeps the declared
+  order of the Administration menu itself. A stored value of the option is ignored.
+
 ## [0.1.4] - 2026-10-16
 
 ### Changed
