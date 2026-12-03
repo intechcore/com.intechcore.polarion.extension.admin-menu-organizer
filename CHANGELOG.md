@@ -9,6 +9,10 @@ Releases before 0.1.3 are listed on the
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** the extension requires Polarion 2612. It builds on
+  `ch.sbb.polarion.extension.generic` 17.0.0. Polarion 2606 gets fixes in the 0.1.x releases.
+
 ### Fixed
 - "Sections in alphabetical order" had no effect on Polarion 2612: the extension did not find the
   HiveMind registry behind the Guice platform of Polarion 2612.
