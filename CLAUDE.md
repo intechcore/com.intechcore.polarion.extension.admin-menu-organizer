@@ -101,16 +101,18 @@ GitHub Actions runs four workflows:
     tests.
   - `conventional-commits`: commitizen checks the pull request title and its commits.
 - `scorecard.yml`: OpenSSF Scorecard, weekly and on `main`. Findings go to code scanning.
-- `bump-version.yml`: dispatched by hand with `patch`, `minor` or `major`. It sets the release
+- `bump-version.yml`: dispatched by hand with `patch`, `minor` or `major`, on `main` or on a
+  `release-v<major>` branch, and releases that branch. A release branch refuses `major`. It sets the release
   version in the pom, cuts the `## [Unreleased]` section of `CHANGELOG.md` into the release, commits
-  it, tags it `v<version>` and pushes to `main`. It pushes with `PAT_TOKEN` through `GIT_ASKPASS`
+  it, tags it `v<version>` and pushes to that branch. It pushes with `PAT_TOKEN` through `GIT_ASKPASS`
   on purpose: a tag pushed with the default `GITHUB_TOKEN` starts no further workflow, so
   `release.yml` would never see it.
 - `release.yml`: runs on a `v*` tag. It refuses a release that exists already, reads the notes from
   `CHANGELOG.md`, then runs `deploy` with the generic profiles `gpg-sign,central-publishing`: the
   tests run and the signed bundle goes to Maven Central. It attests the jars and the pom, and creates
   the GitHub release with `gh release create` in one call. Releases are immutable. A second job
-  returns `main` to the next `-SNAPSHOT`. The Central credentials and the GPG key are the org
+  returns the branch of the tag to the next `-SNAPSHOT`. Only a release of `main` becomes the
+  latest GitHub release. The Central credentials and the GPG key are the org
   secrets `SONATYPE_USERNAME`, `SONATYPE_TOKEN`, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`, granted to
   this repository by name. `.mvn/settings.xml` maps them to the server `sonatype-central`.
 
@@ -124,6 +126,12 @@ serves the Polarion artifacts. **Do not reintroduce a groupId remote-repository 
 the Maven 3.9 resolver matches a groupId exactly, without sub-groups, and it rejected
 `com.polarion.alm.projects`. The Maven cache leaves `com/polarion` and `com/siemens` out, because
 pull requests from forks can restore the caches of `main`.
+
+**Release branches.** `main` builds against the current Polarion version. `release-v<major>`
+carries the last major for the previous one: `release-v0` is Polarion 2606, cut from the commit
+before `feat!: build against Polarion 2612`. A fix for both goes to `main` first, then as a
+cherry-pick in a pull request to the release branch. The ruleset "Protect release branches"
+guards `release-v*` as the default branch is guarded. CI runs on pull requests to either.
 
 ## Architecture
 
