@@ -117,6 +117,10 @@ GitHub Actions runs four workflows:
   latest GitHub release. The Central credentials and the GPG key are the org
   secrets `SONATYPE_USERNAME`, `SONATYPE_TOKEN`, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`, granted to
   this repository by name. `.mvn/settings.xml` maps them to the server `sonatype-central`.
+- The `central-publishing` profile publishes a flattened pom (flatten-maven-plugin, mode `ossrh`).
+  Central refuses a pom whose parent it cannot resolve, and generic 17 lives in JFrog only. The
+  profile returns once Central has validated the bundle (`waitUntil=validated`), so a slow
+  publication does not time out the release job.
 
 pre-commit and commitizen are installed from `.github/requirements/*.txt`, pinned by hash. After a
 version change in the `.in` file, recompile with `uv pip compile --generate-hashes --universal
