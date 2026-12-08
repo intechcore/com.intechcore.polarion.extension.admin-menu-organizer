@@ -32,16 +32,6 @@
       "groupName": "vitest and playwright"
     },
     {
-      "description": "The generic parent carries the Polarion platform baseline. It travels alone and is reviewed by a person.",
-      "matchManagers": [
-        "maven"
-      ],
-      "matchPackageNames": [
-        "ch.sbb.polarion.extensions:ch.sbb.polarion.extension.generic"
-      ],
-      "automerge": false
-    },
-    {
       "description": "TypeScript majors wait for typescript-eslint: 8.71 accepts typescript >=4.8.4 <6.1.0, and npm then fails to resolve the peer dependency. Approve the update on the Dependency Dashboard once typescript-eslint allows the new major.",
       "matchPackageNames": [
         "typescript"
