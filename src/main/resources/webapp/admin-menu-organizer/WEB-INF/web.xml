@@ -6,6 +6,10 @@
          version="6.1">
     <display-name>admin-menu-organizer</display-name>
 
+    <listener>
+        <listener-class>org.springframework.web.context.request.RequestContextListener</listener-class>
+    </listener>
+
     <filter>
         <filter-name>DoAsFilter</filter-name>
         <filter-class>com.polarion.portal.tomcat.servlets.DoAsFilter</filter-class>
